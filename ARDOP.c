@@ -2290,6 +2290,9 @@ VOID TNCLost(struct TNCINFO * TNC)
 		closesocket(TNC->TCPDataSock);
 	if (TNC->PacketSock)
 		closesocket(TNC->PacketSock);
+	
+	sprintf(TNC->WEB_COMMSSTATE, "Connection to TNC lost");
+	MySetWindowText(TNC, TNC->xIDC_COMMSSTATE, TNC->WEB_COMMSSTATE);
 
 	TNC->TCPSock = 0;
 	TNC->TCPDataSock = 0;

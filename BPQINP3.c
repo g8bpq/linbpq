@@ -1098,8 +1098,6 @@ VOID ProcessRTTMsg(struct ROUTE * Route, struct _L3MESSAGEBUFFER * Buff, int Len
 			Route->mSRIF = 0;				// Set if other end is BPQ sending RIF in mS (Ver < 2)
 			Route->senderaddsRTT = 0;		// Set if link RTT added before sending (Ver = 1)
 			Route->timeoutRoutes = 1;		// Set if other end always sends timed RIF updates (Hourly)
-
-			Debugprintf(RTTMsg->SWVERSION);
 		}
 
 		sscanf(&Buff->L4DATA[6], "%u %u", &Dummy, &OtherRTT);

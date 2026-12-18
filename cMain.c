@@ -60,6 +60,7 @@ void hookNodeStarted();
 void hookNodeRunning();
 void DeleteLogFiles(int Age);
 void APIL2Trace(struct _MESSAGE * Message, char * Dirn);
+DllExport VOID APIENTRY CloseDebugLog();
 
 #include "configstructs.h"
 
@@ -516,6 +517,8 @@ Loop:
 							Session.CIRCUITINDEX = -1;
 							Buffer->LENGTH = sprintf(Buffer->L2DATA, "%s\r", TNC->DisconnectScript[n++]) + (sizeof(void *) + 4);
 							CommandHandler(&Session, Buffer);
+							strlop(Buffer->L2DATA, 13);
+							Debugprintf("Disconnect Script Output %s", Buffer->L2DATA); 
 						};
 					}
 				}
@@ -2253,6 +2256,7 @@ int TIMERINTERRUPT()
 	{
 		lastMinuteSecs = NOW;
 
+		CloseDebugLog();
 		L3MinuteTimerProc();
 
 		if (needAIS)

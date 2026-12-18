@@ -18,7 +18,7 @@
 #ifdef RC_INVOKED
 #ifndef _INC_WINDOWS
 #define _INC_WINDOWS
-	#include "..\include\winres.h"           // extract from windows header
+	#include "WIn32bits\winres.h"           // extract from windows header
 #endif
 #endif
 

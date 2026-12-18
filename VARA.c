@@ -1897,7 +1897,8 @@ VOID VARAProcessResponse(struct TNCINFO * TNC, UCHAR * Buffer, int MsgLen)
 	if (_memicmp(&Buffer[0], "PENDING", 7) == 0)	// Save Pending state for scan control
 	{
 		TNC->ConnectPending = 6;				// Time out after 6 Scanintervals
-		Debugprintf(Buffer);
+		if (TNC->TNCDebug)
+			Debugprintf(Buffer);
 //		WritetoTrace(TNC, Buffer, MsgLen - 1);
 		return;
 	}
@@ -1905,7 +1906,8 @@ VOID VARAProcessResponse(struct TNCINFO * TNC, UCHAR * Buffer, int MsgLen)
 	if (_memicmp(&Buffer[0], "CANCELPENDING", 13) == 0)
 	{
 		TNC->ConnectPending = FALSE;
-		Debugprintf(Buffer);
+		if (TNC->TNCDebug)
+			Debugprintf(Buffer);
 
 		// If a callsign is present it is the calling station - add to MH
 
@@ -1939,7 +1941,8 @@ VOID VARAProcessResponse(struct TNCINFO * TNC, UCHAR * Buffer, int MsgLen)
 
 	if (_memicmp(Buffer, "BUFFER", 6) == 0)
 	{
-		Debugprintf(Buffer);
+		if (TNC->TNCDebug)
+			Debugprintf(Buffer);
 
 		sscanf(&Buffer[7], "%d", &TNC->Streams[0].BytesOutstanding);
 
@@ -1986,7 +1989,8 @@ VOID VARAProcessResponse(struct TNCINFO * TNC, UCHAR * Buffer, int MsgLen)
 		struct WL2KInfo * WL2K = TNC->WL2K;
 		int Speed = 0;
 
-		Debugprintf(Buffer);
+		if (TNC->TNCDebug)
+			Debugprintf(Buffer);
 		WritetoTrace(TNC, Buffer, MsgLen - 1);
 
 		STREAM->bytesRXed = STREAM->bytesTXed = STREAM->PacketsSent = 0;
@@ -2209,7 +2213,8 @@ VOID VARAProcessResponse(struct TNCINFO * TNC, UCHAR * Buffer, int MsgLen)
 					buffptr->Len = MsgLen;
 					memcpy(buffptr->Data, AppBuffer, MsgLen);
 
-					Debugprintf("Calling Application %s", AppBuffer);
+					if (TNC->TNCDebug)
+						Debugprintf("Calling Application %s", AppBuffer);
 
 					C_Q_ADD(&TNC->WINMORtoBPQ_Q, buffptr);
 		
@@ -2305,7 +2310,8 @@ VOID VARAProcessResponse(struct TNCINFO * TNC, UCHAR * Buffer, int MsgLen)
 
 	if (_memicmp(Buffer, "DISCONNECTED", 12) == 0)
 	{
-		Debugprintf(Buffer);
+		if (TNC->TNCDebug)
+			Debugprintf(Buffer);
 
 		TNC->ConnectPending = FALSE;			// Cancel Scan Lock
 
@@ -2662,7 +2668,8 @@ VOID VARAProcessReceivedControl(struct TNCINFO * TNC)
 	TNC->InputLen += InputLen;
 
 	TNC->ARDOPBuffer[TNC->InputLen] = 0;
-	Debugprintf("VARA Processing buffer - %s", TNC->ARDOPBuffer);
+	if (TNC->TNCDebug)
+		Debugprintf("VARA Processing buffer - %s", TNC->ARDOPBuffer);
 
 loop:
 
@@ -2670,7 +2677,8 @@ loop:
 
 	if (ptr == 0)	//  CR in buffer
 	{
-		Debugprintf("VARA Part Packet Received - Waiting for rest");
+		if (TNC->TNCDebug)
+			Debugprintf("VARA Part Packet Received - Waiting for rest");
 		return;		// Wait for it
 	}
 

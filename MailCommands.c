@@ -533,7 +533,7 @@ VOID DoFwdCmd(CIRCUIT * conn, struct UserInfo * user, char * Arg1, char * Contex
 	if (_stricmp(Arg1, "QUEUE") == 0)
 	{
 		struct UserInfo * xuser;
-		int Msgs;
+		int Msgs, Bytes;
 
 		if (Context && Context[0])
 		{
@@ -556,8 +556,10 @@ VOID DoFwdCmd(CIRCUIT * conn, struct UserInfo * user, char * Arg1, char * Contex
 			Msgs = CountMessagestoForward(xuser);
 
 			if (Msgs)
-				nodeprintf(conn, "%s %d Msgs\r", xuser->Call, Msgs);
-
+			{
+				Bytes = CountBytestoForward(xuser);
+				nodeprintf(conn, "%s %d Msgs %d Bytes\r", xuser->Call, Msgs, Bytes);
+			}
 		}
 		SendPrompt(conn, user);
 		return;

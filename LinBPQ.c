@@ -29,6 +29,7 @@ along with LinBPQ/BPQ32.  If not, see http://www.gnu.org/licenses
 #else
 #include <iconv.h>
 #include <errno.h>
+
 #ifndef MACBPQ
 #ifndef FREEBSD
 #include <sys/prctl.h>
@@ -384,25 +385,95 @@ BOOL CtrlHandler(DWORD fdwCtrlType)
 
 #include <execinfo.h>
 #include <signal.h>
+#ifdef FREEBSD
+#include <execinfo.h>
+#else
+#include <backtrace.h>
+#endif
+
+static struct backtrace_state *state;
+static char ** lines;
+static char * line;
+
+
+// Callback to print a niely formatted bsack tracre
+
+static int full_callback (void *data, uintptr_t pc, const char *pathname, int line_number, const char *function) 
+{
+  if (pathname == NULL || function == NULL || line_number == 0)
+	  Debugprintf(line);
+  else
+  {
+    const char *filename = rindex(pathname, '/');
+    if (filename) filename++; else filename = pathname;
+    Debugprintf("%s  %s:%d -- %s", line, filename, line_number, function);
+  }
+  return 0;
+};
+
+static void error_callback (void *data, const char *message, int error_number)
+{
+	if (error_number == -1) 
+	{
+		fprintf(stderr, "If you want backtraces, you have to compile with -g\n\n");
+		_Exit(1);
+	} 
+	else
+	{
+	  fprintf(stderr, "Backtrace error %d: %s\n", error_number, message);
+	}
+};
 
 // Linux Signal Handlers
+
+VOID __cdecl DebugprintNOLF(const char * format, ...);
+
 static void segvhandler(int sig)
 {
-    void *array[10];
+    void *array[50];
+
     size_t size;
-    char msg[] = "\nSIGSEGV Received\n";
+    char msg[] = "\nSIGSEGV Received\n\nBacktrace\n\n";
+    char msg2[] = "\nThere should be a better Backtrace in the Debug Log with source filenames and line numbers\n\n";
+	int n;
 
-    write(STDERR_FILENO, msg, strlen(msg));
+	// Write the basic backtrace() first as this is meant to be signal safe
 
-    // get void*'s for all entries on the stack
-    size = backtrace(array, 10);
-
-    // print out all the frames to stderr
-
-    backtrace_symbols_fd(array, size, STDERR_FILENO);
+	// Then try a libbacktrace(), which gives source info may use non-signal safe functions so may not work
 
     write(STDOUT_FILENO, msg, strlen(msg));
-    backtrace_symbols_fd(array, size, STDOUT_FILENO);
+
+    // get void*'s for all entries on the stack
+    
+	size = backtrace(array, 50);
+
+	// normal print
+	
+	backtrace_symbols_fd(array, size, STDOUT_FILENO);
+
+//	if source info for the address is available we want to print it but otherwise print the old style back trace.
+
+	printf("\n");
+	printf("\n");
+
+    write(STDOUT_FILENO, msg2, strlen(msg2));
+
+	// backtrace_symbols produces an array of the old style records but isn't signal safe.
+	// Easiest probably to always print that and add source info if possible
+
+#ifndef FREEBSD
+
+	lines = backtrace_symbols(array, size);
+
+	Debugprintf(msg);
+
+	for (n = 0; n < size; n++)
+	{
+		line = lines[n];
+		backtrace_pcinfo(state, (uintptr_t)array[n], full_callback, error_callback, NULL);
+	}
+	 
+#endif
 
 	hookNodeClosing("sigsegv");
 	Sleep(500);
@@ -427,6 +498,13 @@ static void abrthandler(int sig)
     write(STDOUT_FILENO, msg, strlen(msg));
     backtrace_symbols_fd(array, size, STDOUT_FILENO);
 
+#ifndef FREEBSD
+	printf("\n");
+	printf("\n");
+	backtrace_print(state, 0, stdout);
+
+	backtrace_print(state, 0, stderr);
+#endif
 	hookNodeClosing("sigabrt");
 	Sleep(500);
 
@@ -672,6 +750,7 @@ void ConTermInput(char * Msg)
 	if (!ConTerm.CONNECTED)
 		SessionControl(ConTerm.BPQStream, 1, 0);
 
+
 	ConTerm.StackIndex = 0;
 
 	// Stack it
@@ -709,8 +788,18 @@ void ConTermPoll()
 		{
 			// Connected
 
+			BPQVECSTRUC * SESS;
+			TRANSPORTENTRY * L4;
+
 			ConTerm.CONNECTED = TRUE;
 			ConTerm.SlowTimer = 0;
+
+			SESS = &BPQHOSTVECTOR[ConTerm.BPQStream - 1];
+			if (SESS)
+			{
+				L4 = SESS->HOSTSESSION;
+				L4->Secure_Session = 1;
+			}
 		}
 		else
 		{
@@ -896,8 +985,6 @@ void Semaphored100msCode()
 		//			SetupBPQDirectory();
 
 		WritetoConsoleLocal("Reconfiguring ...\n\n");
-		OutputDebugString("BPQ32 Reconfiguring ...\n");
-
 
 		for (i=0;i<NUMBEROFPORTS;i++)
 		{
@@ -983,7 +1070,7 @@ void Semaphored100msCode()
 		AGWActive = AGWAPIInit();
 		GetSemaphore(&Semaphore, 2);
 
-		OutputDebugString("BPQ32 Reconfiguration Complete\n");
+		WritetoConsoleLocal("BPQ32 Reconfiguration Complete\n");
 	}
 }
 
@@ -1075,6 +1162,100 @@ void UnSemaphored100msCode()
 		Slowtimer = 0;
 }
 
+#ifdef WIN32
+
+#include "DbgHelp.h"
+
+HANDLE         process;
+
+
+
+
+int inErrorhandling = 0;
+
+LONG WINAPI UnhandledExcepFilter(PEXCEPTION_POINTERS pExcepPointers)
+{
+	DWORD  dwDisplacement;
+	IMAGEHLP_LINE64 line;
+	char * fptr;
+	DWORD ExceptionCode =  pExcepPointers->ExceptionRecord->ExceptionCode;
+
+
+	time_t T;
+	struct tm * tm;
+
+	char buffer[sizeof(SYMBOL_INFO) + MAX_SYM_NAME * sizeof(TCHAR)];
+	PSYMBOL_INFO symbol = (PSYMBOL_INFO)buffer;
+
+	symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+	symbol->MaxNameLen = MAX_SYM_NAME;
+
+
+	T = time(NULL);
+	tm = gmtime(&T);	
+
+	if (inErrorhandling)
+	{
+		MessageBox(NULL,"Program Error in error handler - program closing. See Debug Log for details","BPQ32",MB_ICONSTOP);
+
+		exit(0);
+	}
+
+	switch (ExceptionCode)
+	{
+	
+	case DBG_PRINTEXCEPTION_C:
+		 return EXCEPTION_CONTINUE_EXECUTION;
+
+	case STATUS_INTEGER_DIVIDE_BY_ZERO:				
+	case STATUS_ACCESS_VIOLATION:
+	case STATUS_STACK_OVERFLOW:
+	case STATUS_FLOAT_DIVIDE_BY_ZERO:
+
+		break;
+
+	// ignore others
+
+	default:
+
+		 return EXCEPTION_CONTINUE_SEARCH;
+	}
+	
+	inErrorhandling = 1;
+
+	SymFromAddr( process, ((DWORD)pExcepPointers->ExceptionRecord->ExceptionAddress), 0, symbol );
+
+	Debugprintf("\r\n\r\nProgram error trapped at %02d:%02d:%02d\r\n", tm->tm_hour, tm->tm_min, tm->tm_sec);
+
+	if (SymFromAddr(process, ((DWORD)pExcepPointers->ExceptionRecord->ExceptionAddress), 0, symbol))
+	{
+		Debugprintf("\r\n\r\nException %x trapped at %02d:%02d:%02d\r\n", ExceptionCode, tm->tm_hour, tm->tm_min, tm->tm_sec);
+
+		line.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
+
+		SymGetLineFromAddr64(process, (DWORD)pExcepPointers->ExceptionRecord->ExceptionAddress, &dwDisplacement, &line);
+
+		if (line.FileName)
+		{
+			fptr = line.FileName + (int)strlen(line.FileName);	// remove path
+			while (*fptr != '\\' && *fptr != '/')
+				fptr--;
+
+			fptr++;
+
+			Debugprintf("In Procedure %s - %s Line %d Addr %p\r\n", symbol->Name, fptr, line.LineNumber, symbol->Address );
+		}
+	}	
+	printStack();
+
+	CloseDebugLog();
+	MessageBox(NULL,"Program Error - program closing. See Debug Log for details","BPQ32",MB_ICONSTOP);
+
+    exit(0);
+}
+
+
+#endif
 
 int main(int argc, char * argv[])
 {
@@ -1104,8 +1285,18 @@ int main(int argc, char * argv[])
 		}
 	}
 
-#else
+	 process = GetCurrentProcess();
 
+	 SymSetOptions(SYMOPT_LOAD_LINES);
+     SymInitialize(process, NULL, TRUE );
+
+	AddVectoredExceptionHandler(1, UnhandledExcepFilter);
+
+
+#else
+#ifndef FREEBSD
+	state = backtrace_create_state(argv[0], 0, error_callback, NULL);
+#endif
 	signal(SIGSEGV, segvhandler);
 	signal(SIGABRT, abrthandler);
 
@@ -1129,8 +1320,6 @@ int main(int argc, char * argv[])
 
 	 printf("G8BPQ AX25 Packet Switch System Version %s %s\n", TextVerstring, Datestring);
 	 printf("%s\n", VerCopyright);
-
-	 printf("%d", sizeof(struct DEST_LIST));
 
 	 NOW = time(NULL);
 	 srand(NOW);

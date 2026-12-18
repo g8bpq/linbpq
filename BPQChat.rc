@@ -12,7 +12,7 @@
 #undef APSTUDIO_HIDDEN_SYMBOLS
 #define CHAT
 #define IDC_STATIC -1
-#include "..\CommonSource\Versions.h"
+#include "Versions.h"
 
 
 /////////////////////////////////////////////////////////////////////////////
@@ -444,7 +444,7 @@ END
 //
 // Generated from the TEXTINCLUDE 3 resource.
 //
-#include "..\StdVer.inc"
+#include "StdVer.inc"
 
 /////////////////////////////////////////////////////////////////////////////
 #endif    // not APSTUDIO_INVOKED

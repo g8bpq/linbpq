@@ -89,6 +89,113 @@ extern int PoolBuilt;
 
 extern int EnableOARCAPI;
 
+DllExport UCHAR * APIENTRY GetLogDirectory();
+
+
+FILE * DebugHandle = NULL;
+
+DllExport VOID APIENTRY OpenDebugLog()
+{
+	time_t T;
+	struct tm * tm;
+	char FN[256];
+
+	T = time(NULL);
+	tm = gmtime(&T);	
+
+	if (DebugHandle == 0)
+	{
+		sprintf(FN,"%s/logs/NodeDebuglog_%02d%02d%02d.log", GetLogDirectory(), tm->tm_year - 100, tm->tm_mon + 1, tm->tm_mday);
+		DebugHandle = fopen(FN, "ab");
+	}
+}
+
+DllExport VOID APIENTRY CloseDebugLog()
+{
+	if (DebugHandle)
+		fclose(DebugHandle);
+	DebugHandle = 0;
+}
+
+
+DllExport VOID __cdecl Debugprintf(const char * format, ...)
+{
+	char Mess[8192];
+	time_t T;
+	struct tm * tm;
+	int Len;
+	char LogMsg[256];
+
+	va_list(arglist);
+
+	va_start(arglist, format);
+	Len = vsnprintf(Mess, sizeof(Mess), format, arglist);
+
+	T = time(NULL);
+	tm = gmtime(&T);	
+
+	if (DebugHandle == 0)
+	{
+		char FN[256];
+
+		sprintf(FN,"%s/logs/NodeDebuglog_%02d%02d%02d.log", GetLogDirectory(), tm->tm_year - 100, tm->tm_mon + 1, tm->tm_mday);
+		DebugHandle = fopen(FN, "ab");
+
+		if (DebugHandle == 0)
+			return;
+	}
+
+
+	Len = sprintf(LogMsg, "%02d:%02d:%02d ", tm->tm_hour, tm->tm_min, tm->tm_sec);
+	fwrite(LogMsg, Len, 1, DebugHandle);
+
+	if (DebugHandle == 0)
+		return;
+
+	fwrite(Mess, strlen(Mess), 1, DebugHandle);
+	fwrite("\r\n", 2, 1, DebugHandle);
+
+	return;
+}
+
+DllExport VOID __cdecl DebugprintNOLF(const char * format, ...)
+{
+	char Mess[8192];
+	time_t T;
+	struct tm * tm;
+	int Len;
+	char LogMsg[256];
+
+	va_list(arglist);
+
+	va_start(arglist, format);
+	Len = vsnprintf(Mess, sizeof(Mess), format, arglist);
+
+	T = time(NULL);
+	tm = gmtime(&T);	
+
+	if (DebugHandle == 0)
+	{
+		char FN[256];
+
+		sprintf(FN,"%s/logs/NodeDebuglog_%02d%02d%02d.log", GetLogDirectory(), tm->tm_year - 100, tm->tm_mon + 1, tm->tm_mday);
+		DebugHandle = fopen(FN, "ab");
+
+		if (DebugHandle == 0)
+			return;
+	}
+
+
+	Len = sprintf(LogMsg, "%02d:%02d:%02d ", tm->tm_hour, tm->tm_min, tm->tm_sec);
+	fwrite(LogMsg, Len, 1, DebugHandle);
+
+	if (DebugHandle == 0)
+		return;
+
+	fwrite(Mess, strlen(Mess), 1, DebugHandle);
+	return;
+}
+
 //	Read/Write length field in a buffer header
 
 //	Needed for Big/LittleEndian and ARM5 (unaligned operation problem) portability
@@ -754,7 +861,7 @@ VOID DISPLAYCIRCUIT(TRANSPORTENTRY * L4, char * Buffer)
 		ConvFromAX25(L4->L4USER, Normcall);
 		strlop(Normcall, ' ');
 
-		if (LINK &&LINK->LINKPORT)
+		if (LINK && LINK->LINKPORT)
 			sprintf(Buffer, "%s %d(%s)", "Uplink", LINK->LINKPORT->PORTNUMBER, Normcall);
 
 		return;
@@ -763,7 +870,7 @@ VOID DISPLAYCIRCUIT(TRANSPORTENTRY * L4, char * Buffer)
 
 		LINK = L4->L4TARGET.LINK;
 
-		if (LINK == NULL)
+		if (LINK == NULL || LINK->LINKPORT == NULL)
 			return;
 
 		ConvFromAX25(LINK->OURCALL, Normcall);
@@ -2477,7 +2584,6 @@ HANDLE OpenCOMPort(char * pPort, int speed, BOOL SetDTR, BOOL SetRTS, BOOL Quiet
 		sprintf(buf,"%s Setup Failed %d ", pPort, GetLastError());
 
 		WritetoConsoleLocal(buf);
-		OutputDebugString(buf);
 		CloseHandle(fd);
 		return 0;
 	}
@@ -3723,6 +3829,7 @@ int __sync_lock_test_and_set(int * ptr, int val)
 
 #define GetSemaphore(Semaphore,ID) _GetSemaphore(Semaphore, ID, __FILE__, __LINE__)
 
+BOOL Closing;
 
 void _GetSemaphore(struct SEM * Semaphore, int ID, char * File, int Line)
 {
@@ -3737,7 +3844,7 @@ void _GetSemaphore(struct SEM * Semaphore, int ID, char * File, int Line)
 
 loop1:
 
-	while (Semaphore->Flag != 0)
+	while (Semaphore->Flag != 0 && Closing == 0)
 	{
 		Sleep(10);
 	}
@@ -3798,40 +3905,53 @@ USHORT WINAPI RtlCaptureStackBackTrace(
 */
 #endif
 
-void printStack(void)
+void printStack()
 {
-#ifdef WIN32
-#ifdef _DEBUG					// So we can use on 98/2K
+#ifdef BPQ32
+    unsigned int i, n;
+    void * stack[ 100 ];
+    unsigned short frames;
 
-     unsigned int   i;
-     void         * stack[ 100 ];
-     unsigned short frames;
-     SYMBOL_INFO  * symbol;
-     HANDLE         process;
+	DWORD  dwDisplacement;
+	IMAGEHLP_LINE64 line;
+	char * fptr;
+	HANDLE         process;
 
-	 Debugprintf("Stack Backtrace");
+
+	char buffer[sizeof(SYMBOL_INFO) + MAX_SYM_NAME * sizeof(TCHAR)];
+	PSYMBOL_INFO symbol = (PSYMBOL_INFO)buffer;
+
+	symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+	symbol->MaxNameLen = MAX_SYM_NAME;
+
+	Debugprintf("Stack Backtrace\r\n");
 
      process = GetCurrentProcess();
 
+	 SymSetOptions(SYMOPT_LOAD_LINES);
      SymInitialize( process, NULL, TRUE );
 
-     frames               = RtlCaptureStackBackTrace( 0, 60, stack, NULL );
-     symbol               = ( SYMBOL_INFO * )calloc( sizeof( SYMBOL_INFO ) + 256 * sizeof( char ), 1 );
-     symbol->MaxNameLen   = 255;
-     symbol->SizeOfStruct = sizeof( SYMBOL_INFO );
+     frames = RtlCaptureStackBackTrace(0, 60, stack, NULL );
 
      for( i = 0; i < frames; i++ )
      {
-         SymFromAddr( process, ( DWORD64 )( stack[ i ] ), 0, symbol );
+		 n = SymGetLineFromAddr64(process, (DWORD64)stack[i], &dwDisplacement, &line);
+         n = SymFromAddr( process, ( DWORD64 )( stack[ i ] ), 0, symbol );
 
-         Debugprintf( "%i: %s - %p", frames - i - 1, symbol->Name, symbol->Address );
-     }
+		 if (line.FileName)
+		 {
+			 fptr = line.FileName + (int)strlen(line.FileName);	// remove path
+			 while (*fptr != '\\' && *fptr != '/')
+				 fptr--;
 
-     free(symbol);
+			 fptr++;
 
-#endif
+			 Debugprintf("%i: %s - %s Line %d Addr %p", frames - i - 1, symbol->Name, fptr, line.LineNumber, symbol->Address );
+		 }
+	 }
 #endif
 }
+
 
 pthread_t ResolveUpdateThreadId = 0;
 
@@ -4188,9 +4308,9 @@ VOID SendUIBeacon(int Port)
 		if (hFile == 0)
 			return;
 
-		Len = (int)fread(UIMessage, 1, 1024, hFile); 
-		
+		Len = (int)fread(UIMessage, 1, 1023, hFile);
 		fclose(hFile);
+		UIMessage[Len] = 0;
 
 	}
 	else
@@ -4616,8 +4736,10 @@ INT_PTR CALLBACK ChildDialogProc(HWND hDlg, UINT message, WPARAM wParam, LPARAM 
 		{
 			case IDC_FILE:
 
-			memset(&ofn, 0, sizeof (OPENFILENAME));
-			ofn.lStructSize = sizeof (OPENFILENAME);
+			memset(&ofn, 0, sizeof (ofn));
+
+
+			ofn.lStructSize = sizeof (ofn);
 			ofn.hwndOwner = hDlg;
 			ofn.lpstrFile = &FN[Port][0];
 			ofn.nMaxFile = 250;

@@ -229,7 +229,7 @@ int InternalAGWDecodeFrame(MESSAGE * msg, char * buffer, time_t Stamp, int * Fra
 		//	Un-numbered Information Frame 
 		//UI pid=F0 Len=20 >
 
-		Output += sprintf((char *)Output, "<UI pid=%02X Len=%d>", ADJBUFFER->PID, (int)MsgLen - 23);
+		Output += sprintf((char *)Output, "<UI pid=%02X Len=%d>", ADJBUFFER->PID, (int)MsgLen - (MSGHDDRLEN + 16));
 		Info = 1;
 	}
 	else if (CTL & 2)
@@ -404,7 +404,7 @@ int InternalAGWDecodeFrame(MESSAGE * msg, char * buffer, time_t Stamp, int * Fra
 			UCHAR C;
 			size_t len;
 
-			MsgLen = MsgLen - 23;
+			MsgLen = MsgLen - (MSGHDDRLEN + 16);
 
 			if (MsgLen < 0 || MsgLen > 257)
 				return 0;				// Duff
@@ -591,7 +591,7 @@ UCHAR * DISPLAY_NETROM(MESSAGE * ADJBUFFER, UCHAR * Output, int MsgLen, int DoNo
 			if (Flags & L4MORE)
 				*(Output++) = 'M';
 	
-			MsgLen = MsgLen - 23;
+			MsgLen = MsgLen - (MSGHDDRLEN + 16);
 
 			if (MsgLen < 0 || MsgLen > 257)
 				return Output;				// Duff

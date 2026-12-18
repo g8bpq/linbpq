@@ -70,14 +70,15 @@ struct BPQConnectionInfo
 {    
     struct AGWSocketConnectionInfo * SocketIndex;
     int BPQStream;
-    unsigned char  CallKey[21];					// Port + two calls
+    unsigned char  CallKey[21];			// Port + two calls
     BOOL Connecting;					// Set while waiting for connection to complete
     BOOL Listening;
     int ApplMask;   
 } ConInfoRec;
 
 
-char AGWPorts[1000];
+char AGWPorts[3000];
+int AGWPortCount;
 
 struct AGWHeader AGWTXHeader;
 
@@ -334,12 +335,26 @@ BOOL AGWAPIInit()
 
 	// Set up port List
 
+	// Get number of visible ports
+
+	AGWPortCount = 0;
+
+	while (PORT)
+	{
+		if (PORT->Hide == 0)
+			AGWPortCount++;
+
+		PORT=PORT->PORTPOINTER;
+	}
+
 	ptr = &AGWPorts[0];
 
-	ptr += sprintf(ptr, "%d", NUMBEROFPORTS);
+	ptr += sprintf(ptr, "%d", AGWPortCount);		// Visible ports
 				
 	*(ptr)=';';
 	*(++ptr)=0;
+
+	PORT = PORTTABLE;
 
 	while (PORT)
 	{
@@ -364,6 +379,8 @@ BOOL AGWAPIInit()
 	}
 
 	*(ptr)=0;
+
+	i = ptr - &AGWPorts[0];
 
 	AGWMONVECPTR->HOSTAPPLFLAGS = 0x80;		// Requext Monitoring
 
@@ -633,7 +650,7 @@ int AGWConnected(struct BPQConnectionInfo * Con, int Stream)
 	
 	// Not listening ??
 
-	OutputDebugString("Inbound Connection on Outgoing Stream");
+	Debugprintf("Inbound Connection on Outgoing Stream");
 
 	SendMsg(Stream, "AGWtoBPQ - Inbound Connection on Outgoing Stream\r", 49);
 	Sleep (500);
@@ -1162,6 +1179,7 @@ int ProcessAGWCommand(struct AGWSocketConnectionInfo * sockptr)
 	int AGWYReply = 0;
 	int state, change;
 	int n;
+	int i;
 
 	// if we have hidden some ports then the port in the AGW packet will be an index into the visible ports,
 	// not the real port number
@@ -1214,7 +1232,12 @@ int ProcessAGWCommand(struct AGWSocketConnectionInfo * sockptr)
 
 			// Need to convert port index (used by AGW) to port number
 
-			conport=GetPortNumber(VisiblePortToRealPort[key[0]-49] + 1);
+			i = key[0]-49;		// AGW Port No
+
+			if (i < 0 || i >= AGWPortCount)
+				conport = 99;		// force invalid port response
+			else
+				conport=GetPortNumber(VisiblePortToRealPort[i] + 1);
 
 			n = sprintf(ConnectMsg,"C %d %s",conport,ToCall);
 
@@ -1288,7 +1311,7 @@ int ProcessAGWCommand(struct AGWSocketConnectionInfo * sockptr)
 			}
 		}
 
-		// There is confusion about the correct ordring of calls in the "d" packet. AGW appears to accept either,
+		// There is confusion about the correct ordering of calls in the "d" packet. AGW appears to accept either,
 		//	so I will too.
 
 		memset(&key[1],0,20);

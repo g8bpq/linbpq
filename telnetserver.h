@@ -73,7 +73,7 @@ struct ConnectionInfo
 
 	struct ADIF * ADIF;			// ADIF Logging info
 	int WebSocks;
-	char WebURL[32];			// URL for WebSocket Connection
+	char WebURL[64];			// URL for WebSocket Connection
 	int WebSecure;				// Set if secure session
 
 	int Connecting;				// For outward connect

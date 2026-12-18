@@ -865,6 +865,12 @@ BOOL CheckforMIME(SocketConn * sockptr, char * Msg, char ** Body, int * MsgLen)	
 		int xxx = 1;
 	}
 
+	if (strstr(Msg, "filename"))
+	{
+		int xxx = 1;
+	}
+
+
 	ptr = Msg;
 
 	while(*ptr != 13)
@@ -884,8 +890,8 @@ BOOL CheckforMIME(SocketConn * sockptr, char * Msg, char ** Body, int * MsgLen)	
 
 		if (_memicmp(ptr, "Content-Type: ", 14) == 0)
 		{
-			char Line[1000] = "";
-			char lcLine[1000] = "";
+			char Line[10000] = "";
+			char lcLine[10000] = "";
 
 			char * ptr3;
 

@@ -187,6 +187,7 @@ int DeleteLogFile(char * Log, int KeepDays);
 
 void DeleteLogFiles(int Age)
 {
+	DeleteLogFile("NodeDebug", Age);
 	DeleteLogFile("Telnet", Age);
 	DeleteLogFile("CMSAccess_", Age);
 	DeleteLogFile("ConnectLog_",Age);
@@ -206,7 +207,7 @@ int DeleteLogFile(char * Log, int KeepDays)
 	HANDLE hFind = INVALID_HANDLE_VALUE;
 	DWORD dwError=0;
 	LARGE_INTEGER ft;
-	time_t now = NOW;
+	time_t now = time(NULL);
 	int Age;
 
 
@@ -226,7 +227,6 @@ int DeleteLogFile(char * Log, int KeepDays)
 	{
 		if (ffd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
 		{
-			OutputDebugString(ffd.cFileName);
 		}
 		else
 		{
@@ -532,6 +532,9 @@ int ProcessLine(char * buf, int Port)
 	else if (_stricmp(param,"SecureTelnet") == 0)
 		TCP->SecureTelnet = atoi(value);
 
+	else if (_stricmp(param,"noWebSocks") == 0)
+		TCP->noWebSocks = atoi(value);
+
 	else if (_stricmp(param,"CloseOnDisconnect") == 0)
 		TCP->DisconnectOnClose = atoi(value);
 
@@ -546,6 +549,8 @@ int ProcessLine(char * buf, int Port)
 	
 	else if (_stricmp(param,"HTTPPORT") == 0)
 		HTTPPort = TCP->HTTPPort = atoi(value);
+
+
 
 	else if (_stricmp(param,"NETROMPORT") == 0)
 		TCP->NETROMPort = atoi(value);

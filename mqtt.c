@@ -98,7 +98,7 @@ void onConnect(void* context, MQTTAsync_successData* response)
 
 void onConnectFailure(void* context, MQTTAsync_failureData* response)
 {
-	printf("MQTT connection failed, rc %d\n", response ? response->code : 0);
+//	printf("MQTT connection failed, rc %d\n", response ? response->code : 0);
 	MQTT_Connecting = 0;
 }
 
@@ -271,7 +271,7 @@ int MQTTPublish(void *message, char *topic)
 	pubmsg.payload = replaced_buffer;
 	pubmsg.payloadlen = strlen(replaced_buffer);
 
-	printf("%s\n", replaced_buffer);
+//	printf("%s\n", replaced_buffer);
 
 	return MQTTAsync_sendMessage(client, topic, &pubmsg, &opts);
 }
@@ -284,7 +284,7 @@ int MQTTConnect(char* host, int port, char* user, char* pass)
 
 	sprintf(hostString, "tcp://%s:%d", host, port);
 
-	printf("MQTT Connect to %s\n", hostString);
+//	printf("MQTT Connect to %s\n", hostString);
 
 	rc = MQTTAsync_create(&client, hostString, NODECALLLOPPED, MQTTCLIENT_PERSISTENCE_NONE, NULL);
 

@@ -31,6 +31,12 @@
 //#define DYNLOADBPQ		// Dynamically Load BPQ32.dll
 #include "bpq32.h"
 
+#define WinApp
+#include "Versions.h"
+
+#include "GetVersion.h"
+
+
 VOID APIENTRY SetFrameWnd(HWND hWnd);
 
 #define BPQICON 400
@@ -50,19 +56,6 @@ LRESULT CALLBACK About(HWND, UINT, WPARAM, LPARAM);
 
 HWND FrameWnd;
 int TimerHandle = 0;
-
-
-VOID __cdecl Debugprintf(const char * format, ...)
-{
-	char Mess[8192];
-	va_list(arglist);int Len;
-
-	va_start(arglist, format);
-	Len = vsprintf_s(Mess, sizeof(Mess), format, arglist);
-	strcat_s(Mess, 999, "\r\n");
-	OutputDebugString(Mess);
-	return;
-}
 
 VOID WriteMiniDump()
 {
@@ -94,6 +87,135 @@ VOID WriteMiniDump()
 }
 
 
+HANDLE         process;
+
+void printStack()
+{
+    unsigned int i, n;
+    void * stack[ 100 ];
+    unsigned short frames;
+
+	DWORD  dwDisplacement;
+	IMAGEHLP_LINE64 line;
+	char * fptr;
+
+	char buffer[sizeof(SYMBOL_INFO) + MAX_SYM_NAME * sizeof(TCHAR)];
+	PSYMBOL_INFO symbol = (PSYMBOL_INFO)buffer;
+
+	symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+	symbol->MaxNameLen = MAX_SYM_NAME;
+
+	Debugprintf("Stack Backtrace\r\n");
+
+     process = GetCurrentProcess();
+
+	 SymSetOptions(SYMOPT_LOAD_LINES);
+     SymInitialize( process, NULL, TRUE );
+
+     frames = RtlCaptureStackBackTrace(0, 60, stack, NULL );
+
+     for( i = 0; i < frames; i++ )
+     {
+		 n = SymGetLineFromAddr64(process, (DWORD64)stack[i], &dwDisplacement, &line);
+         n = SymFromAddr( process, ( DWORD64 )( stack[ i ] ), 0, symbol );
+
+		 if (line.FileName)
+		 {
+			 fptr = line.FileName + (int)strlen(line.FileName);	// remove path
+			 while (*fptr != '\\' && *fptr != '/')
+				 fptr--;
+
+			 fptr++;
+
+			 Debugprintf("%i: %s - %s Line %d Addr %p", frames - i - 1, symbol->Name, fptr, line.LineNumber, symbol->Address );
+		 }
+	 }
+}
+
+
+int inErrorhandling = 0;
+
+LONG WINAPI UnhandledExcepFilter(PEXCEPTION_POINTERS pExcepPointers)
+{
+	DWORD  dwDisplacement;
+	IMAGEHLP_LINE64 line;
+	char * fptr;
+	DWORD ExceptionCode =  pExcepPointers->ExceptionRecord->ExceptionCode;
+
+
+	time_t T;
+	struct tm * tm;
+
+	char buffer[sizeof(SYMBOL_INFO) + MAX_SYM_NAME * sizeof(TCHAR)] = "";
+	PSYMBOL_INFO symbol = (PSYMBOL_INFO)buffer;
+
+	symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+	symbol->MaxNameLen = MAX_SYM_NAME;
+
+
+	T = time(NULL);
+	tm = gmtime(&T);	
+
+	if (inErrorhandling)
+	{
+		MessageBox(NULL,"Program Error in error handler - program closing. See Debug Log for details","BPQ32",MB_ICONSTOP);
+
+		exit(0);
+	}
+
+	switch (ExceptionCode)
+	{
+	
+	case DBG_PRINTEXCEPTION_C:
+		 return EXCEPTION_CONTINUE_EXECUTION;
+
+	case STATUS_INTEGER_DIVIDE_BY_ZERO:				
+	case STATUS_ACCESS_VIOLATION:
+	case STATUS_STACK_OVERFLOW:
+	case STATUS_FLOAT_DIVIDE_BY_ZERO:
+
+		break;
+
+	// ignore others
+
+	default:
+
+		 return EXCEPTION_CONTINUE_SEARCH;
+	}
+
+	inErrorhandling = 1;
+
+	if (SymFromAddr(process, ((DWORD)pExcepPointers->ExceptionRecord->ExceptionAddress), 0, symbol))
+	{
+
+		Debugprintf("\r\n\r\nException %x trapped at %02d:%02d:%02d\r\n", ExceptionCode, tm->tm_hour, tm->tm_min, tm->tm_sec);
+
+		line.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
+
+		SymGetLineFromAddr64(process, (DWORD)pExcepPointers->ExceptionRecord->ExceptionAddress, &dwDisplacement, &line);
+
+		if (line.FileName)
+		{
+			fptr = line.FileName + (int)strlen(line.FileName);	// remove path
+			while (*fptr != '\\' && *fptr != '/')
+				fptr--;
+
+			fptr++;
+
+			Debugprintf("In Procedure %s - %s Line %d Addr %p\r\n", symbol->Name, fptr, line.LineNumber, symbol->Address );
+		}
+	}
+	printStack();
+
+	CloseDebugLog();
+
+
+	MessageBox(NULL,"Program Error - program closing. See Debug Log for details","BPQ32",MB_ICONSTOP);
+	RealCloseAllPrograms();
+	Sleep(1000);
+
+    exit(0);
+}
 
 //
 //  FUNCTION: WinMain(HANDLE, HANDLE, LPSTR, int)
@@ -109,9 +231,17 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 {
 	MSG msg;
 	int Running = 1;
-	struct _EXCEPTION_POINTERS exinfo;
 
-	Debugprintf("BPQ32.exe %s Entered", lpCmdLine);
+	GetVersionInfo("bpq32.exe");
+
+	Debugprintf("BPQ32.exe %s Version %s", lpCmdLine, TextVerstring);
+
+	process = GetCurrentProcess();
+
+	SymSetOptions(SYMOPT_LOAD_LINES);
+    SymInitialize( process, NULL, TRUE );
+
+	AddVectoredExceptionHandler(1, UnhandledExcepFilter);
 
 	if (_stricmp(lpCmdLine, "Wait") == 0)				// If AutoRestart then Delay 5 Secs				
 		Sleep(5000);
@@ -125,7 +255,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 
 	// Main message loop:
 
-	__try 
+//	__try 
 	{
 		while(Running)
 		{
@@ -144,16 +274,17 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
 		}
 	}
 	
-	#define EXCEPTMSG "BPQ32.exe Main Loop"
-	#include "StdExcept.c"
-	}
+//	#define EXCEPTMSG "BPQ32.exe Main Loop"
+//	#include "StdExcept.c"
+//	}
 
 	Debugprintf("BPQ32.exe exiting %d", msg.message);
 
 	KillTimer(NULL,TimerHandle);
 
 	CloseBPQ32();				// Close Ext Drivers if last bpq32 process
-
+	CloseDebugLog();
+	
 	return (msg.wParam);
 }
 

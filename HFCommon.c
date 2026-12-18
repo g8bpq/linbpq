@@ -1877,9 +1877,9 @@ int standardParams(struct TNCINFO * TNC, char * buf)
 	else if (_memicmp(buf, "ATTACHTIMELIMIT", 15) == 0)
 		TNC->AttachTimeLimit = atoi(&buf[16]) * 60;
 	else if (_memicmp(buf, "BUSYHOLD", 8) == 0)		// Hold Time for Busy Detect
-		TNC->BusyHold = atoi(&buf[8]);
+		TNC->BusyHold = atoi(&buf[9]);
 	else if (_memicmp(buf, "BUSYWAIT", 8) == 0)		// Wait time before failing connect if busy
-		TNC->BusyWait = atoi(&buf[8]);
+		TNC->BusyWait = atoi(&buf[9]);
 	else if (_memicmp(buf, "AUTOSTARTDELAY", 14) == 0) // Time to wait for TNC to start
 		TNC->AutoStartDelay = atoi(&buf[15]);
 	else if (_memicmp(buf, "DEFAULTRADIOCOMMAND", 19) == 0)
@@ -1916,6 +1916,8 @@ int standardParams(struct TNCINFO * TNC, char * buf)
 		TNC->ActiveRXFreq = atof(&buf[13]);
 	else if (_memicmp(buf, "DisconnectScript", 16) == 0)	// Set at end of session
 		TNC->DisconnectScript = SeparateMultiString(&buf[17]);
+	else if (_memicmp(buf, "DEBUG", 5) == 0)		// Hold Time for Busy Detect
+		TNC->TNCDebug = atoi(&buf[6]);
 	else if (_memicmp(buf, "PTTONHEX", 8) == 0)
 	{
 		// Hex String to use for PTT on for this port
@@ -2090,7 +2092,7 @@ void sendFreqReport(char * From)
 
 	MESSAGE AXMSG;
 	PMESSAGE AXPTR = &AXMSG;
-	char Msg[300] = "FREQ ";
+	char Msg[4096] = "FREQ ";
 	int i, Len = 5, p;
 
 	struct RIGPORTINFO * RIGPORT;
@@ -2179,6 +2181,9 @@ void sendFreqReport(char * From)
 
 	if (Len == 5)
 		return;			// Nothing to send
+
+	if (Len > 256)
+		return;			// Too big
 
 	// Block includes the Msg Header (7 bytes), Len Does not!
 

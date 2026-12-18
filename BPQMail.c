@@ -1146,7 +1146,7 @@
 //	Fix sending ampr.org mail when RMS is not enabled (51)
 //	Send forwarding info to packetnodes.spots.radio database (51)
 //	Fix bug in WP Message processing (56)
-//	Fix treating addresses ending in WW as Internet (57)
+//	Fix treating add7resses ending in WW as Internet (57)
 //	Run sending to packetnodes.spots.radio in a separate thread (61)
 //	Fix loading ISP Account Name from config file (67)
 //	Fixes to using {FormFolder} in Webmail Templates (68)
@@ -1157,7 +1157,7 @@
 //	Fix sending + in Webmail (80)
 //	Fix forwarding problem when using Web interface to change message routing (73)
 
-// 6.0.26.x
+// 6.0.26.1 Octorber 2026
 
 //	Fix forwarding to/from AEA TNC mailbox (22)
 //	Fix possible crash in SendBBSDataToPktMap
@@ -1168,7 +1168,11 @@
 //	Allow lower case SMTP/POP3 commands (39)
 //	Fix Webmail Send Reply with SMTP server messages (39)
 //	Fix paging in PG server (39)
+//	Fix crash in Webmail display message if message doesn't exist or isn't for you (41)
 
+// 6.0.27.?
+
+//	Add byte counts to FWD QUEUE output (6)
 
 #include "bpqmail.h"
 #include "winstdint.h"

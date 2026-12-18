@@ -193,6 +193,7 @@ struct TCPINFO
 	HWND hCMSWnd;
 
 	int SecureTelnet;
+	int noWebSocks;
 	int ReportRelayTraffic;			// Send WL2K Reports for Relay Traffic
 
 	char * WebTermCSS;				// css override for web terminal
@@ -878,7 +879,8 @@ typedef struct TNCINFO
 	char VaraModeSet;				// Have decicded if VarAC mode or not
 	char * VARACMsg;				// to build message from packets
 	int VarACTimer;					// delayed send timer
-	size_t VARACSize;					// malloc'ed size
+	size_t VARACSize;				// malloc'ed size
+	int TNCDebug;					// Extra debug output flag
 
 } *PTNCINFO;
 
@@ -918,7 +920,7 @@ int BPQTRACE(MESSAGE * Msg, BOOL TOAPRS);
 
 
 static int ProcessLine(char * buf, int Port);
-VOID __cdecl Debugprintf(const char * format, ...);
+Dll VOID __cdecl Debugprintf(const char * format, ...);
 VOID __cdecl Consoleprintf(const char * format, ...);
 
 extern BOOL MinimizetoTray;

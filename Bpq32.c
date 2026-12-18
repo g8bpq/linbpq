@@ -1285,7 +1285,7 @@ along with LinBPQ/BPQ32.  If not, see http://www.gnu.org/licenses
 //	Fix overwriting application alias (83)
 
 
-//  Version 6.0.26.?
+//  Version 6.0.26.1 October 2026
 
 //	Fix for compiling with gcc15 (2)
 //	Fix possble stuck L2 session caused by window being set to zero (3)
@@ -1340,6 +1340,23 @@ along with LinBPQ/BPQ32.  If not, see http://www.gnu.org/licenses
 //	More fixes for timer problem introduced in v33 (38)
 //	Changes to INP3 poison reverse and alias reporting (39)
 //	L4 Connect Ack now sent via routing table (39)
+//	Debug info is now written to a log file rather than syslog (Linux) or Debugview (Windows) (40)
+//	Backtrace now includes source file info and is written to Debug log (40)
+//	Add Telnet Server config option "noWebSocks" to disable use of Websocks for Terminal and Driver windows (41)
+//	Log outpur from running disconnect script (41)
+//	Prevent Rigcontrol scan from changing frequency when PTT is active (41)
+//	Fix possible race condition on kiss tcp port startup (42)
+
+//  Version 6.0.27.?
+
+//	Fix occasional Semaphore lock on VARA scanning (2) 
+//	Remove extra 4 bytes on AGW monitor frames on 64 bit builds (2)
+//	Fix possible overflow in Web Terminal URL handling (2)
+//	Prevent overflow in Mode/Freq report (4)
+//	Fix case of NodeDebuglog (4)
+//	Fix ARDOP reporting of connection lost (5)
+//	Fix running on 32 bit systems with 64 bit time_t (6)
+//	Fixes for NetBSD/FreeBSD builds (7)
 
 #define CKernel
 
@@ -1351,7 +1368,7 @@ along with LinBPQ/BPQ32.  If not, see http://www.gnu.org/licenses
 
 #include "time.h"
 #include "stdio.h"
-#include <fcntl.h>		
+#include <fcntl.h>	
 
 #include "compatbits.h"
 #include "AsmStrucs.h"
@@ -1434,8 +1451,6 @@ void * HSMODEMExtInit(EXTPORTDATA * PortEntry);
 void * FreeDataExtInit(EXTPORTDATA * PortEntry);
 void * SIXPACKExtInit(EXTPORTDATA * PortEntry);
 
-VOID RealCloseAllPrograms();
-
 extern char * ConfigBuffer;	// Config Area
 VOID REMOVENODE(dest_list * DEST);
 DllExport int ConvFromAX25(unsigned char * incall,unsigned char * outcall);
@@ -1448,6 +1463,7 @@ void initADSB();
 int CloseAllSessions();
 int CloseAllLinks();
 void NETROMTCPResolve();
+DllExport VOID APIENTRY CloseDebugLog();
 
 extern BOOL ADIFLogEnabled;
 
@@ -1580,8 +1596,8 @@ extern char ReportDest[7];
 
 extern UCHAR ConfigDirectory[260];
 
+DllExport VOID __cdecl Debugprintf(const char * format, ...);
 
-VOID __cdecl Debugprintf(const char * format, ...);
 VOID __cdecl Consoleprintf(const char * format, ...);
 
 DllExport int APIENTRY CloseBPQ32();
@@ -1724,7 +1740,7 @@ int VECTORLENGTH = sizeof (struct _BPQVECSTRUC);
 
 int FirstEntry = 1;
 BOOL CloseLast = TRUE;			// If the user started BPQ32.exe, don't close it when other programs close
-BOOL Closing = FALSE;			// Set if Close All called - prevents respawning bpq32.exe
+extern BOOL Closing = FALSE;			// Set if Close All called - prevents respawning bpq32.exe
 
 BOOL BPQ32_EXE;					// Set if Process is running BPQ32.exe. Not initialised.
 								// Used to Kill surplus BPQ32.exe processes
@@ -1842,15 +1858,13 @@ void LoadToolHelperRoutines()
 {
 	HINSTANCE ExtDriver=0;
 	int err;
-	char msg[100];
 
 	ExtDriver=LoadLibrary("kernel32.dll");
 
 	if (ExtDriver == NULL)
 	{
 		err=GetLastError();
-		sprintf(msg,"BPQ32 Error loading kernel32.dll - Error code %d\n", err);
-		OutputDebugString(msg);
+		Debugprintf("BPQ32 Error loading kernel32.dll - Error code %d", err);
 		return;
 	}
 
@@ -1861,8 +1875,7 @@ void LoadToolHelperRoutines()
 	if (CreateToolHelp32SnapShotPtr == 0)
 	{
 		err=GetLastError();
-		sprintf(msg,"BPQ32 Error getting CreateToolhelp32Snapshot entry point - Error code %d\n", err);
-		OutputDebugString(msg);
+		Debugprintf("BPQ32 Error getting CreateToolhelp32Snapshot entry point - Error code %d\n", err);
 		return;
 	}
 }
@@ -1881,8 +1894,8 @@ BOOL GetProcess(int ProcessID, char * Program)
   hProcessSnap = (HANDLE)CreateToolHelp32SnapShotPtr(TH32CS_SNAPPROCESS, 0);
   if( hProcessSnap == INVALID_HANDLE_VALUE )
   {
-    OutputDebugString( "CreateToolhelp32Snapshot (of processes) Failed\n" );
-    return( FALSE );
+	  Debugprintf("CreateToolhelp32Snapshot (of processes) Failed\n" );
+	  return( FALSE );
   }
 
   // Set the size of the structure before using it.
@@ -1892,7 +1905,7 @@ BOOL GetProcess(int ProcessID, char * Program)
   // and exit if unsuccessful
   if( !Process32Firstptr( hProcessSnap, &pe32 ) )
   {
-    OutputDebugString( "Process32First Failed\n" );  // Show cause of failure
+    Debugprintf( "Process32First Failed" );  // Show cause of failure
     CloseHandle( hProcessSnap );     // Must clean up the snapshot object!
     return( FALSE );
   }
@@ -1940,7 +1953,7 @@ BOOL IsProcess(int ProcessID)
 
   if( hProcessSnap == INVALID_HANDLE_VALUE )
   {
-    OutputDebugString( "CreateToolhelp32Snapshot (of processes) Failed\n" );
+    Debugprintf( "CreateToolhelp32Snapshot (of processes) Failed" );
     return(TRUE);		// Don't know, so assume ok
   }
 
@@ -1948,7 +1961,7 @@ BOOL IsProcess(int ProcessID)
 
    if( !Process32Firstptr( hProcessSnap, &pe32 ) )
   {
-    OutputDebugString( "Process32First Failed\n" );  // Show cause of failure
+    Debugprintf( "Process32First Failed" );  // Show cause of failure
     CloseHandle( hProcessSnap );     // Must clean up the snapshot object!
     return(TRUE);		// Don't know, so assume ok
    }
@@ -2013,8 +2026,8 @@ VOID CheckforLostProcesses()
 		{
 			// Process has died - Treat as a detach
 
-			sprintf(Log,"BPQ32 Process %d Died\n", ProcessID);
-			OutputDebugString(Log);
+			sprintf(Log,"BPQ32 Process %d Died", ProcessID);
+			Debugprintf(Log);
 
 			// Remove Tray Icon Entry
 
@@ -2023,8 +2036,7 @@ VOID CheckforLostProcesses()
 				if (PIDArray[i] == ProcessID)
 				{
 					hWndArray[i] = 0;
-					sprintf(Log,"BPQ32 Removing Tray Item %s\n", PopupText[i]);
-					OutputDebugString(Log);
+					Debugprintf(Log,"BPQ32 Removing Tray Item %s", PopupText[i]);
 					DeleteMenu(trayMenu,TRAYBASEID+i,MF_BYCOMMAND);
 				}
 			}
@@ -2033,7 +2045,7 @@ VOID CheckforLostProcesses()
 
 			if (Semaphore.Flag == 1 && ProcessID == Semaphore.SemProcessID)
 			{
-				OutputDebugString("BPQ32 Process was holding Semaphore - attempting recovery\r\n");
+				Debugprintf("BPQ32 Process was holding Semaphore - attempting recovery");
 				Debugprintf("Last Sem Call %d %x %x %x %x %x %x", SemHeldByAPI,
 					Sem_eax, Sem_ebx, Sem_ecx, Sem_edx, Sem_esi, Sem_edi); 
 
@@ -2055,7 +2067,7 @@ VOID CheckforLostProcesses()
 				TimerHandle=0;
 				TimerInst=0xffffffff;
 //				Tell_Sessions();
-				OutputDebugString("BPQ32 Process was running timer \n");
+				Debugprintf("BPQ32 Process was running timer");
 			
 				if (MinimizetoTray)
 					Shell_NotifyIcon(NIM_DELETE,&niData);
@@ -2095,7 +2107,7 @@ VOID MonitorTimerThread(int x)
 
 			if (Semaphore.Flag == 1 && TimerInst == Semaphore.SemProcessID)
 			{
-				OutputDebugString("BPQ32 Process was holding Semaphore - attempting recovery\r\n");
+				Debugprintf("BPQ32 Process was holding Semaphore - attempting recovery");
 				Debugprintf("Last Sem Call %d %x %x %x %x %x %x", SemHeldByAPI,
 					Sem_eax, Sem_ebx, Sem_ecx, Sem_edx, Sem_esi, Sem_edi); 
 				Semaphore.Flag = 0;
@@ -2116,7 +2128,7 @@ VOID MonitorTimerThread(int x)
 
 			if (Closing == FALSE && AttachingProcess == FALSE)
 			{
-				OutputDebugString("BPQ32 Reloading BPQ32.exe\n");
+				Debugprintf("BPQ32 Reloading BPQ32.exe");
 				StartBPQ32();
 			}
 
@@ -2129,43 +2141,49 @@ VOID MonitorTimerThread(int x)
 
 VOID WritetoTraceSupport(struct TNCINFO * TNC, char * Msg, int Len);
 
+VOID * _Q_REM_NP(VOID *PQ, char * File, int Line);
+
+#define Q_REM_NP(s) _Q_REM_NP(s, __FILE__, __LINE__)
+
 void Semaphored100msCode()
 {
 	// code that doesn't need to run every tick - run every 100 mS
 	// Runs under semaphore
 
-	if (IPActive) Poll_IP();
-	if (PMActive) Poll_PM();
-	if (RigActive) Rig_Poll();
-	if (APRSActive)Poll_APRS();
-
-	if (NeedWebMailRefresh)
-		DoRefreshWebMailIndex();
-
-	CheckWL2KReportTimer();
-
-	while (WINMORTraceQ)
+	if (!Closing) 
 	{
-		UINT * Buffer = Q_REM(&WINMORTraceQ);
-		struct TNCINFO * TNC = (struct TNCINFO * )Buffer[1];
-		int Len = Buffer[2];
-		char * Msg = (char *)&Buffer[3];
+		if (IPActive) Poll_IP();
+		if (PMActive) Poll_PM();
+		if (RigActive) Rig_Poll();
+		if (APRSActive)Poll_APRS();
 
-		WritetoTraceSupport(TNC, Msg, Len);
-		RelBuff(Buffer);
+		if (NeedWebMailRefresh)
+			DoRefreshWebMailIndex();
+
+		CheckWL2KReportTimer();
+
+		while (WINMORTraceQ)
+		{
+			UINT * Buffer = Q_REM(&WINMORTraceQ);
+			struct TNCINFO * TNC = (struct TNCINFO * )Buffer[1];
+			int Len = Buffer[2];
+			char * Msg = (char *)&Buffer[3];
+
+			WritetoTraceSupport(TNC, Msg, Len);
+			RelBuff(Buffer);
+		}
+
+		if (SetWindowTextQ)
+			SetWindowTextSupport();
+
+		while (WritetoConsoleQ)
+		{
+			UINT * Buffer = Q_REM_NP(&WritetoConsoleQ);
+			WritetoConsoleSupport((char *)&Buffer[2]);
+			free(Buffer);
+		}
+
 	}
-
-	if (SetWindowTextQ)
-		SetWindowTextSupport();
-
-	while (WritetoConsoleQ)
-	{
-		UINT * Buffer = Q_REM(&WritetoConsoleQ);
-		WritetoConsoleSupport((char *)&Buffer[2]);
-		RelBuff(Buffer);
-	}
-
-
 	if (trayMenu == NULL)
 		SetupTrayIcon();
 
@@ -2194,7 +2212,7 @@ void Semaphored100msCode()
 			SetupBPQDirectory();
 
 			WritetoConsole("Reconfiguring ...\n\n");
-			OutputDebugString("BPQ32 Reconfiguring ...\n");	
+			Debugprintf("BPQ32 Reconfiguring ...");	
 
 			GetWindowRect(FrameWnd, &FRect);
 
@@ -2304,7 +2322,7 @@ void Semaphored100msCode()
 			AGWActive = AGWAPIInit();
 			GetSemaphore(&Semaphore, 0);
 
-			OutputDebugString("BPQ32 Reconfiguration Complete\n");	
+			Debugprintf("BPQ32 Reconfiguration Complete");	
 		}
 	}
 
@@ -2340,7 +2358,7 @@ void Semaphored100msCode()
 	}
 }
 
-
+DllExport VOID APIENTRY RealCloseAllPrograms();
 
 
 VOID UnSemaphored100msCode()
@@ -2522,7 +2540,7 @@ FirstInit()
 	if (ADIFLogEnabled)
 		ADIFWriteFreqList();
 
-	OutputDebugString("BPQ32 Port Initialisation Complete\n");
+	Debugprintf("BPQ32 Port Initialisation Complete");
 
 	if (needAIS)
 		initAIS();
@@ -2609,7 +2627,7 @@ int Check_Timer()
 		}
 
 		GetSemaphore(&Semaphore, 3);
-		OutputDebugString("BPQ32 Reinitialising External Ports and Attaching Timer\n");
+		Debugprintf("BPQ32 Reinitialising External Ports and Attaching Timer");
 
 		if (!ProcessConfig())
 		{
@@ -2757,9 +2775,6 @@ Tell_Sessions()
 
 BOOL APIENTRY DllMain(HANDLE hInst, DWORD ul_reason_being_called, LPVOID lpReserved)
 {
-	DWORD n;
-	char buf[350];
-
 	int i;
 	unsigned int ProcessID;
 
@@ -2925,7 +2940,7 @@ BOOL APIENTRY DllMain(HANDLE hInst, DWORD ul_reason_being_called, LPVOID lpReser
 
 			if (Mutex != NULL)
 			{
-				OutputDebugString("Another BPQ32.dll is loaded\n");
+				Debugprintf("Another BPQ32.dll is loaded");
 				i=MessageBox(NULL,"BPQ32 DLL already loaded from another directory\nIf you REALLY want this, hit OK, else hit Cancel","BPQ32",MB_OKCANCEL);
 				FreeSemaphore(&Semaphore);
 
@@ -2999,7 +3014,7 @@ BOOL APIENTRY DllMain(HANDLE hInst, DWORD ul_reason_being_called, LPVOID lpReser
 
 				if (Mutex != NULL)
 				{
-					OutputDebugString("Another BPQ32.dll is loaded\n");
+					Debugprintf("Another BPQ32.dll is loaded");
 					MessageBox(NULL,"BPQ32 DLL already loaded from another directory","BPQ32",MB_ICONSTOP);
 					FreeSemaphore(&Semaphore);
 					return (0);
@@ -3059,15 +3074,15 @@ SkipInit:
 
 		_beginthread(MonitorTimerThread,0,0);
 
-		FreeSemaphore(&Semaphore);
-
 		AttachedPIDList[AttachedProcesses++] = GetCurrentProcessId();
 
 		if (_stricmp(pgm,"bpq32.exe") == 0 &&  AttachingProcess == 1) AttachingProcess = 0;
 
 		GetProcess(GetCurrentProcessId(),pgm);
-		n=sprintf(buf,"BPQ32 DLL Attach complete - Program %s - %d Process(es) Attached\n",pgm,AttachedProcesses);
-		OutputDebugString(buf);
+		Debugprintf("BPQ32 DLL Attach complete - Program %s - %d Process(es) Attached\n",pgm,AttachedProcesses);
+
+		FreeSemaphore(&Semaphore);
+
 
 		// Set up local variables
 		
@@ -3124,10 +3139,7 @@ SkipInit:
 		{
 			if (PIDArray[i] == ProcessID)
 			{
-				char Log[80];
 				hWndArray[i] = 0;
-				sprintf(Log,"BPQ32 Removing Tray Item %s\n", PopupText[i]);
-				OutputDebugString(Log);
 				DeleteMenu(trayMenu,TRAYBASEID+i,MF_BYCOMMAND);
 			}
 		}
@@ -3151,7 +3163,7 @@ SkipInit:
 		{
 			PEXTPORTDATA PORTVEC=(PEXTPORTDATA)PORTTABLE;
 	
-			OutputDebugString("BPQ32 Process with Timer closing\n");
+			Debugprintf("BPQ32 Process with Timer closing\n");
 
 			// Call Port Close Routines
 			
@@ -3197,7 +3209,7 @@ SkipInit:
 
 			if (AttachedProcesses && Closing == FALSE && AttachingProcess == 0)		// Other processes 
 			{
-				OutputDebugString("BPQ32 Reloading BPQ32.exe\n");
+				Debugprintf("BPQ32 Reloading BPQ32.exe\n");
 				StartBPQ32();
 			}
 		}
@@ -3246,8 +3258,7 @@ SkipInit:
 		}
 
 		GetProcess(GetCurrentProcessId(),pgm);
-		n=sprintf(buf,"BPQ32 DLL Detach complete - Program %s - %d Process(es) Attached\n",pgm,AttachedProcesses);
-		OutputDebugString(buf);
+		Debugprintf("BPQ32 DLL Detach complete - Program %s - %d Process(es) Attached\n",pgm,AttachedProcesses);
 
 		return 1;
 	}
@@ -3294,7 +3305,7 @@ DllExport int APIENTRY CloseBPQ32()
 
 	if (Semaphore.Flag == 1 && ProcessID == Semaphore.SemProcessID)
 	{
-		OutputDebugString("BPQ32 Process holding Semaphore called CloseBPQ32 - attempting recovery\r\n");
+		Debugprintf("BPQ32 Process holding Semaphore called CloseBPQ32 - attempting recovery\r\n");
 		Debugprintf("Last Sem Call %d %x %x %x %x %x %x", SemHeldByAPI,
 			Sem_eax, Sem_ebx, Sem_ecx, Sem_edx, Sem_esi, Sem_edi); 
 
@@ -3304,7 +3315,7 @@ DllExport int APIENTRY CloseBPQ32()
 
 	if (TimerInst == ProcessID)
 	{	
-		OutputDebugString("BPQ32 Process with Timer called CloseBPQ32\n");
+		Debugprintf("BPQ32 Process with Timer called CloseBPQ32\n");
 
 		if (MinimizetoTray)
 			Shell_NotifyIcon(NIM_DELETE,&niData);
@@ -3345,7 +3356,7 @@ DllExport int APIENTRY CloseBPQ32()
 
 		if (AttachedProcesses > 1 && Closing == FALSE && AttachingProcess == 0)		// Other processes 
 		{
-			OutputDebugString("BPQ32 Reloading BPQ32.exe\n");
+			Debugprintf("BPQ32 Reloading BPQ32.exe\n");
 			StartBPQ32();
 		}
 	}
@@ -3514,11 +3525,11 @@ if (_winver < 0x0600)
 
 	sprintf(msg,"BPQ32 Ver %s Loaded from: %s by %s\n", VersionString, DLLName, pgm);
 	WritetoConsole(msg);
-	OutputDebugString(msg);
+	Debugprintf(msg);
 	FormatTime3(Time, NOW);
 	sprintf(msg,"Loaded %s\n", Time);
 	WritetoConsole(msg);
-	OutputDebugString(msg);
+	Debugprintf(msg);
 
 #pragma warning(push)
 #pragma warning(disable : 4996)
@@ -3535,12 +3546,12 @@ if (_winver < 0x0600)
 #pragma warning(pop)
 
  	WritetoConsole(msg);
-	OutputDebugString(msg);
+	Debugprintf(msg);
 	
 	i=sprintf(msg,"BPQ32 Using config from: %s\n\n",BPQDirectory);
  	WritetoConsole(&msg[6]);
 	msg[i-1]=0;
-	OutputDebugString(msg);
+	Debugprintf(msg);
 
 	// Don't write the Version Key if loaded by regsvr32.exe (Installer is running with Admin rights,
 	//	so will write the wrong tree on )
@@ -3574,8 +3585,6 @@ HANDLE OpenConfigFile(char *fn)
 	UCHAR Value[MAX_PATH];
 	FILETIME LastWriteTime;
 	SYSTEMTIME Time;
-	char Msg[256];
-
 
 	// If no directory, use current
 	if (BPQDirectory[0] == 0)
@@ -3600,10 +3609,8 @@ HANDLE OpenConfigFile(char *fn)
 	GetFileTime(handle, NULL, NULL, &LastWriteTime);
 	FileTimeToSystemTime(&LastWriteTime, &Time);
 
-	sprintf(Msg,"BPQ32 Config File %s Created %.2d:%.2d %d/%.2d/%.2d\n", Value,
+	Debugprintf("BPQ32 Config File %s Created %.2d:%.2d %d/%.2d/%.2d\n", Value,
 				Time.wHour, Time.wMinute, Time.wYear, Time.wMonth, Time.wDay);
-
-	OutputDebugString(Msg);
 
 	return(handle);
 }
@@ -5555,24 +5562,23 @@ DllExport int APIENTRY WritetoConsole(char * buff)
 
 DllExport VOID * APIENTRY GetBuff();
 
+int C_Q_ADD_NP(VOID *PQ, VOID *PBUFF);
+
 int WritetoConsoleLocal(char * buff)
 {
 	int len=strlen(buff);
 	UINT * buffptr;
 
-	if (Semaphore.Flag == 0)
-		return WritetoConsoleSupport(buff);
-
-	buffptr = GetBuff();
+	buffptr = (UINT *)zalloc(512);
 	if (buffptr == 0)	// No buffers, so send direct
-		return WritetoConsoleSupport(buff);
+		return 0;
 
 	if (len > 300)
 		len = 300;
 
 	memcpy(&buffptr[2], buff, len + 1);
 	
-	C_Q_ADD(&WritetoConsoleQ, buffptr);
+	C_Q_ADD_NP(&WritetoConsoleQ, buffptr);
 
 	return 0;
 }
@@ -5609,7 +5615,7 @@ int WritetoConsoleSupport(char * buff)
 
 DllExport VOID APIENTRY  BPQOutputDebugString(char * String)
 {
-	OutputDebugString(String);
+	Debugprintf(String);
 	return;
  }
 
@@ -5676,7 +5682,7 @@ BOOLEAN CheckifBPQ32isLoaded()
 	{	
 		if (AttachingProcess == 0)			// Already starting BPQ32
 		{
-			OutputDebugString("BPQ32 No other bpq32 programs running - Loading BPQ32.exe\n");
+			Debugprintf("BPQ32 No other bpq32 programs running - Loading BPQ32.exe");
 			StartBPQ32();
 		}
 		return FALSE;
@@ -5773,7 +5779,7 @@ BOOLEAN StartBPQ32()
 		strcat(Errbuff,Value);
 		strcat(Errbuff," failed ");
 		strcat(Errbuff,buff);
-		OutputDebugString(Errbuff);
+		Debugprintf(Errbuff);
 		AttachingProcess = 0;
 		return FALSE;		
 	}
@@ -5831,19 +5837,6 @@ DllExport VOID * APIENTRY GetBuff()
 }
 
 
-VOID __cdecl Debugprintf(const char * format, ...)
-{
-	char Mess[10000];
-	va_list(arglist);
-
-	va_start(arglist, format);
-	vsprintf(Mess, format, arglist);
-	va_end(arglist);
-	strcat(Mess, "\r\n");
-	OutputDebugString(Mess);
-
-	return;
-}
 
 unsigned short int compute_crc(unsigned char *buf, int txlen);
 
@@ -6106,7 +6099,7 @@ DllExport VOID APIENTRY CloseAllPrograms()
 	ShowWindow(hwndClosing, SW_SHOW); 
 }
 
-VOID RealCloseAllPrograms()
+DllExport VOID APIENTRY RealCloseAllPrograms()
 {
 	hookNodeClosing("Shutdown");
 	Sleep(500);
@@ -6359,7 +6352,6 @@ DllExport BOOL APIENTRY SaveReg(char * KeyIn, HANDLE hFile)
 						{
 							if (len > 76)
 							{
-								len += sprintf(&RegLine[len], "\\\r\n", RegLine);
 								strcat(RegLine, "\\\r\n");
 								WriteFile(hFile, RegLine, len, &written, NULL);
 								strcpy(RegLine, "  ");
