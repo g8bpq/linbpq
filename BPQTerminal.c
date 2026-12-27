@@ -94,7 +94,7 @@
 #include "asmstrucs.h"
 
 #include <windows.h>
-#include <winstdint.h>
+//#include <winstdint.h>
 
 #include <stdlib.h>
 #include <stdio.h>

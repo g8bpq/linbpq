@@ -2006,7 +2006,7 @@ VOID * ARDOPExtInit(EXTPORTDATA * PortEntry)
 		ARDOPOpenLogFiles(TNC); 
 
 	TNC->ARDOPBuffer = malloc(8192);
-	TNC->ARDOPDataBuffer = malloc(16384);
+	TNC->ARDOPDataBuffer = malloc(16386);
 	TNC->ARDOPAPRS = zalloc(512);
 	TNC->ARDOPAPRSLen = 0;
 
@@ -3694,7 +3694,8 @@ loop:
 		int DataLen = (TNC->ARDOPDataBuffer[0] << 8) + TNC->ARDOPDataBuffer[1]; // HI First
 		UCHAR DataType[4];
 		UCHAR * Data;
-			
+		UCHAR Saved[2];
+		
 		if (TNC->DataInputLen < DataLen + 2)
 			return;					// Wait for more
 
@@ -3706,8 +3707,10 @@ loop:
 		Data = &TNC->ARDOPDataBuffer[5];
 		DataLen -= 3;
 
+		memcpy(Saved, &Data[DataLen], 2);
 		ARDOPProcessDataPacket(TNC, DataType, Data, DataLen);
-
+		memcpy(&Data[DataLen], Saved, 2);
+		
 		// See if anything else in buffer
 
 		TNC->DataInputLen -= MsgLen;
@@ -3734,7 +3737,8 @@ OldRX:
 //			unsigned short CRC;
 			UCHAR DataType[4];
 			UCHAR * Data;
-			
+			UCHAR Saved[2];
+
 			if (TNC->DataInputLen < DataLen + 4)
 				return;					// Wait for more
 
@@ -3745,7 +3749,9 @@ OldRX:
 			Data = &TNC->ARDOPDataBuffer[7];
 			DataLen -= 3;
 
+			memcpy(Saved, &Data[DataLen], 2);
 			ARDOPProcessDataPacket(TNC, DataType, Data, DataLen);
+			memcpy(&Data[DataLen], Saved, 2);
 
 			// See if anything else in buffer
 

@@ -1357,6 +1357,7 @@ along with LinBPQ/BPQ32.  If not, see http://www.gnu.org/licenses
 //	Fix ARDOP reporting of connection lost (5)
 //	Fix running on 32 bit systems with 64 bit time_t (6)
 //	Fixes for NetBSD/FreeBSD builds (7)
+//	Fix possible data corruption in ARDOP Burst Mode (8)
 
 #define CKernel
 

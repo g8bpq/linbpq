@@ -9,8 +9,9 @@
 
 #endif
 
-#define KVers 6,0,26,7
-#define KVerstring "6.0.26.7\0"
+#define KVers 6,0,26,8
+#define KVerstring "6.0.26.8\0"
+
 
 #ifdef CKernel
 

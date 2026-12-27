@@ -222,7 +222,7 @@
 			/>
 			<Tool
 				Name="VCLinkerTool"
-				AdditionalDependencies="..\lib\bpq32.lib htmlhelp.lib"
+				AdditionalDependencies="Win32bits\bpq32.lib htmlhelp.lib"
 				OutputFile="c:\DevProgs\bpq32\BPQTerminal.exe"
 				LinkIncremental="1"
 				GenerateManifest="true"

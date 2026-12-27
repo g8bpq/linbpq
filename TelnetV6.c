@@ -3673,11 +3673,15 @@ int DataSocket_Read(struct TNCINFO * TNC, struct ConnectionInfo * sockptr, SOCKE
 	// and not echo the commands!
 
 
-	IACptr = memchr(sockptr->InputBuffer, IAC, sockptr->InputLen + len);
+IACLoop:
+
+	IACptr = memchr(&sockptr->InputBuffer[sockptr->InputLen], IAC, len);
+
+
 
 	if (IACptr)
 	{
-		beforeIAC = IACptr - sockptr->InputBuffer;
+		beforeIAC = IACptr - &sockptr->InputBuffer[sockptr->InputLen];
 		rest = (sockptr->InputLen + len) - beforeIAC;
 		
 		if (beforeIAC)
@@ -3690,14 +3694,12 @@ int DataSocket_Read(struct TNCINFO * TNC, struct ConnectionInfo * sockptr, SOCKE
 			// Put IAC and following into buffer
 
 			memcpy(&sockptr->InputBuffer[sockptr->InputLen], TelCommand, rest);
-			len -= sockptr->InputLen;
+	//		len -= sockptr->InputLen;
 			free(TelCommand);
 		}
 	}
 
-IACLoop:
-
-	IACptr = memchr(sockptr->InputBuffer, IAC, sockptr->InputLen + len);
+	IACptr = memchr(&sockptr->InputBuffer[sockptr->InputLen], IAC, len);
 
 	if (IACptr)
 	{
