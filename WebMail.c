@@ -1715,6 +1715,7 @@ void ProcessWebMailMessage(struct HTTPConnectionInfo * Session, char * Key, BOOL
 				user = strtok_s(&msg[9], "&", &Key);
 				password = strtok_s(NULL, "=", &Key);
 				password = Key;
+				UndoTransparency(password); // Decode HTML form URL encoding
 
 				Session->User = User = LookupCall(user);
 
