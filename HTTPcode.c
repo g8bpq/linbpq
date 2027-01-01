@@ -5316,7 +5316,7 @@ void SendDeviceWebPage(int Port)
 		return;
 
 	strcpy(&Msg[4], TNC->WebPage);
-	MsgLen = strlen(&TNC->WebPage[4]);
+	MsgLen = strlen(TNC->WebPage);
 	
 	sprintf(DevString, "DEVICE%d", Port);
 

@@ -138,7 +138,7 @@ VOID NETROMMSG(struct _LINKTABLE * LINK, L3MESSAGEBUFFER * L3MSG)
 	struct DEST_LIST * DEST = 0;
 	int n;
 
-	if (L3MSG->L3PID != 0xCF)
+	if (L3MSG->L3PID != 0xCF || L3MSG->LENGTH < 20)		// Make sure have header at least
 	{
 		ReleaseBuffer(L3MSG);
 		return;
@@ -2171,7 +2171,7 @@ VOID FRAMEFORUS(struct _LINKTABLE * LINK, L3MESSAGEBUFFER * L3MSG, int ApplMask,
 {
 	//	INTERNODE LINK
 
-	TRANSPORTENTRY * L4;
+	TRANSPORTENTRY * L4 = 0;
 	struct DEST_LIST * DEST;
 	int Opcode;
 	char Nodename[20];
@@ -2508,6 +2508,12 @@ L4INFO_OK:
 
 		//	REMOVE HEADERS, AND QUEUE INFO 
 
+		if (L3MSG->LENGTH < 20)				// Just in case - was checked above
+		{
+			ReleaseBuffer(L3MSG);
+			return;
+		}
+
 		L3MSG->LENGTH -= 20;				// L3/L4 Header
 
 		if (L3MSG->LENGTH < (4 + sizeof(void *)))	// No PID
@@ -2520,7 +2526,7 @@ L4INFO_OK:
 
 		// if compressed, expand
 
-		if ((L3MSG->L4FLAGS & L4COMP) == 0)
+		if ((L3MSG->L4FLAGS & L4COMP) == 0 || L4->AllowCompress == 0)
 		{
 			// Not Compressed
 
@@ -2556,9 +2562,11 @@ L4INFO_OK:
 
 				// Save data
 
-				memcpy(&L4->unCompress[L4->unCompressLen], L3MSG->L4DATA, Len);
-				L4->unCompressLen += Len;
-
+				if (Len >= 0 && (Len < (8192 - L4->unCompressLen)))
+				{
+					memcpy(&L4->unCompress[L4->unCompressLen], L3MSG->L4DATA, Len);
+					L4->unCompressLen += Len;
+				}
 				ReleaseBuffer(L3MSG);
 				goto checkReseq;
 			}
@@ -2567,9 +2575,11 @@ L4INFO_OK:
 			{
 				// Already have some data - add this to it
 
-				memcpy(&L4->unCompress[L4->unCompressLen], L3MSG->L4DATA, Len);
-				L4->unCompressLen += Len;
-
+				if (Len >= 0 && (Len < (8192 - L4->unCompressLen)))
+				{
+					memcpy(&L4->unCompress[L4->unCompressLen], L3MSG->L4DATA, Len);
+					L4->unCompressLen += Len;
+				}
 				Len = doinflate(L4->unCompress, Buffer, L4->unCompressLen, 8192, &outLen);
 			}
 

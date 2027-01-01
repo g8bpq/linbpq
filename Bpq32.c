@@ -1358,6 +1358,11 @@ along with LinBPQ/BPQ32.  If not, see http://www.gnu.org/licenses
 //	Fix running on 32 bit systems with 64 bit time_t (6)
 //	Fixes for NetBSD/FreeBSD builds (7)
 //	Fix possible data corruption in ARDOP Burst Mode (8)
+//	Fix problem with LF after CR in FBB mode telnet login (9)
+//	Add basic Burst Mode Stats to ARDOP Drver Window (9)
+//	Fix vurerability in decompress code (10)
+//	Fix vurerability in decompress code (10)
+
 
 #define CKernel
 

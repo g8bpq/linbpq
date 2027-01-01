@@ -5212,7 +5212,12 @@ VOID InnerCommandHandler(TRANSPORTENTRY * Session, struct DATAMESSAGE * Buffer)
 
 			return;
 		}
-		
+
+		// Check for corrupt Session->UAddrLen
+
+		if (Session->UAddrLen > 56)
+			Session->UAddrLen = 56;
+
 		memset(&Msg, 0, sizeof(Msg));
 
 		Msg.PORT = Port;

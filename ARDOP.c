@@ -111,7 +111,7 @@ BOOL CALLBACK EnumARDOPWindowsProc(HWND hwnd, LPARAM  lParam);
 
 static char ClassName[]="ARDOPSTATUS";
 static char WindowTitle[] = "ARDOP";
-static int RigControlRow = 165;
+static int RigControlRow = 185;
 
 #define WINMOR
 #define NARROWMODE 21
@@ -1167,6 +1167,11 @@ static size_t ExtProc(int fn, int port, PDATAMESSAGE buff)
 
 		}
 		
+		if (TNC->PageChanged)
+		{
+			BuildDevicePage(TNC);
+			TNC->PageChanged = FALSE;
+		}
 		
 		return 0;
 
@@ -1947,18 +1952,18 @@ static int WebProc(struct TNCINFO * TNC, char * Buff, BOOL LOCAL)
 	if (TNC->TXFreq)
 		Len += sprintf(&Buff[Len], sliderBit, TNC->TXOffset, TNC->TXOffset);
 
-	Len += sprintf(&Buff[Len], "<table style=\"text-align: left; width: 500px; font-family: monospace; align=center \" border=1 cellpadding=2 cellspacing=2>");
+	Len += sprintf(&Buff[Len], "<table style=\"text-align: left; width: 550px; font-family: monospace; align=center \" border=1 cellpadding=2 cellspacing=2>");
 
-	Len += sprintf(&Buff[Len], "<tr><td width=110px>Comms State</td><td>%s</td></tr>", TNC->WEB_COMMSSTATE);
+	Len += sprintf(&Buff[Len], "<tr><td width=120px>Comms State</td><td>%s</td></tr>", TNC->WEB_COMMSSTATE);
 	Len += sprintf(&Buff[Len], "<tr><td>TNC State</td><td>%s</td></tr>", TNC->WEB_TNCSTATE);
 	Len += sprintf(&Buff[Len], "<tr><td>Listen</td><td>%s</td></tr>", TNC->WEB_MODE);
 	Len += sprintf(&Buff[Len], "<tr><td>Channel State</td><td>%s &nbsp; %s</td></tr>", TNC->WEB_CHANSTATE, TNC->WEB_LEVELS);
 	Len += sprintf(&Buff[Len], "<tr><td>Proto State</td><td>%s</td></tr>", TNC->WEB_PROTOSTATE);
 	Len += sprintf(&Buff[Len], "<tr><td>Traffic</td><td>%s</td></tr>", TNC->WEB_TRAFFIC);
-//	Len += sprintf(&Buff[Len], "<tr><td>TNC Restarts</td><td></td></tr>", TNC->WEB_RESTARTS);
+	Len += sprintf(&Buff[Len], "<tr><td>Boost Stats</td><td>%s</td></tr>", TNC->WEB_LEDS);
 	Len += sprintf(&Buff[Len], "</table>");
 
-	Len += sprintf(&Buff[Len], "<textarea rows=10 style=\"width:500px; height:250px;\" id=textarea >%s</textarea>", TNC->WebBuffer);
+	Len += sprintf(&Buff[Len], "<textarea rows=10 style=\"width:550px; height:250px;\" id=textarea >%s</textarea>", TNC->WebBuffer);
 	Len = DoScanLine(TNC, Buff, Len);
 
 	return Len;
@@ -2148,7 +2153,7 @@ VOID * ARDOPExtInit(EXTPORTDATA * PortEntry)
 	PortEntry->PORTCONTROL.TNC = TNC;
 
 	TNC->WebWindowProc = WebProc;
-	TNC->WebWinX = 520;
+	TNC->WebWinX = 570;
 	TNC->WebWinY = 500;
 	TNC->WebBuffer = zalloc(5000);
 
@@ -2163,10 +2168,14 @@ VOID * ARDOPExtInit(EXTPORTDATA * PortEntry)
 	TNC->WEB_MODE = zalloc(20);
 	TNC->WEB_TRAFFIC = zalloc(100);
 	TNC->WEB_LEVELS =zalloc(32);
+	TNC->WEB_LEDS = zalloc(100);		// reuse for burst stats
+
+	TNC->RXSpeedinfo = zalloc(80);
+	TNC->TXSpeedinfo = zalloc(80);
 
 #ifndef LINBPQ
 
-	CreatePactorWindow(TNC, ClassName, WindowTitle, RigControlRow, PacWndProc, 500, 450, ForcedClose);
+	CreatePactorWindow(TNC, ClassName, WindowTitle, RigControlRow, PacWndProc, 700, 500, ForcedClose);
 
 	CreateWindowEx(0, "STATIC", "Comms State", WS_CHILD | WS_VISIBLE, 10,6,120,20, TNC->hDlg, NULL, hInstance, NULL);
 	TNC->xIDC_COMMSSTATE = CreateWindowEx(0, "STATIC", "", WS_CHILD | WS_VISIBLE, 120,6,386,20, TNC->hDlg, NULL, hInstance, NULL);
@@ -2192,12 +2201,15 @@ VOID * ARDOPExtInit(EXTPORTDATA * PortEntry)
 	CreateWindowEx(0, "STATIC", "Last Restart", WS_CHILD | WS_VISIBLE,140,138,100,20, TNC->hDlg, NULL, hInstance, NULL);
 	TNC->xIDC_RESTARTTIME = CreateWindowEx(0, "STATIC", "Never", WS_CHILD | WS_VISIBLE,250,138,200,20, TNC->hDlg, NULL, hInstance, NULL);
 
+	CreateWindowEx(0, "STATIC", "Boost Stats", WS_CHILD | WS_VISIBLE,10,160,100,20, TNC->hDlg, NULL, hInstance, NULL);
+	TNC->xIDC_LEDS = CreateWindowEx(0, "STATIC", "0", WS_CHILD | WS_VISIBLE,120,160,500,20 , TNC->hDlg, NULL, hInstance, NULL);
+
 	TNC->hMonitor= CreateWindowEx(0, "LISTBOX", "", WS_CHILD |  WS_VISIBLE  | LBS_NOINTEGRALHEIGHT | 
             LBS_DISABLENOSCROLL | WS_HSCROLL | WS_VSCROLL,
-			0,170,250,300, TNC->hDlg, NULL, hInstance, NULL);
+			0,RigControlRow + 44,300,300, TNC->hDlg, NULL, hInstance, NULL);
 
-	TNC->ClientHeight = 450;
-	TNC->ClientWidth = 500;
+	TNC->ClientHeight = 500;
+	TNC->ClientWidth = 650;
 
 	TNC->hMenu = CreatePopupMenu();
 
@@ -3036,6 +3048,54 @@ VOID ARDOPProcessResponse(struct TNCINFO * TNC, UCHAR * Buffer, int MsgLen)
 		return;
 	}
 
+/*
+SPEED 4/N/2400 TX BURST 16QAM OFDM | 2 B PAYLOAD | RATE 648/1620 | LDPC 1/1 | 2367 BPS
+PTT TRUE
+PTT FALSE
+BUFFER 0
+SN 10.2
+SN 16.7
+SPEED 4/N/2400 RX BURST 16QAM OFDM | 127 B PAYLOAD | RATE 1128/1620 | LDPC 1/1 | 4487 BPS
+*/
+
+	if (_memicmp(Buffer, "SPEED ", 6) == 0)
+	{
+		char * p1, *p2, *p3, * p4, *p5, *p6,*p7, *p8, *context;
+		char work[128];
+
+		strcpy(work, &Buffer[6]);
+
+		p1 = strtok_s(work, " |", &context);
+		p2 = strtok_s(NULL, " |", &context);
+		p3 = strtok_s(NULL, " |", &context);
+		p4 = strtok_s(NULL, "|", &context);
+		p5 = strtok_s(NULL, "|", &context);
+		p6 = strtok_s(NULL, "|", &context);
+		p7 = strtok_s(NULL, "|", &context);
+		p8 = strtok_s(NULL, "|", &context);
+
+		
+
+		if (strstr(Buffer, "RX"))
+		{
+			sprintf(TNC->RXSpeedinfo, "%s %s %s", p2, p4, p8 );
+		}
+		else if (strstr(Buffer, "TX"))
+		{
+			sprintf(TNC->TXSpeedinfo, "%s %s %s", p2, p4, p8 );
+		}
+
+		sprintf(TNC->WEB_LEDS, "%s %s SN %5.2f", TNC->TXSpeedinfo, TNC->RXSpeedinfo, TNC->SNR);
+		MySetWindowText(TNC, TNC->xIDC_LEDS, TNC->WEB_LEDS);
+
+		return;
+	}
+	
+	if (_memicmp(Buffer, "SN ", 3) == 0)
+	{	
+		TNC->SNR = atof(&Buffer[3]);
+	}
+	
 	if (_memicmp(Buffer, "BUSY TRUE", 9) == 0)
 	{	
 		TNC->BusyFlags |= CDBusy;
@@ -3596,13 +3656,71 @@ VOID ARDOPProcessResponse(struct TNCINFO * TNC, UCHAR * Buffer, int MsgLen)
 	if (_memicmp(Buffer, "VERSION ", 8) == 0)
 	{
 		// If contains "OFDM" or "ARDOP3" increase data session busy level
+		
+		char * parm, * val, * context; 
 
+		WritetoTrace(TNC, Buffer, MsgLen - 1);
+		
 		if (strstr(&Buffer[8], "OFDM"))
 			TNC->Mode = 'O';
 		else if (strstr(&Buffer[8], "TNC_3"))
 			TNC->Mode = '3';
 		else
 			TNC->Mode = 0;
+
+		// look for burst mode flags
+
+		TNC->ARQCALLMAX = TNC->CALLREADY = TNC->NEWCHANNEL = TNC->STARTREADY = TNC->WINLINK = TNC->BURSTCALL = TNC->BURSTCALLMAX = TNC->DIGI = TNC->PATHCHECK = 0;
+		
+		TNC->Version = &Buffer[8];
+		
+		parm = strtok_s(TNC->Version, " \r", &context);
+		parm = strtok_s(NULL, " =\r", &context);
+		val = strtok_s(NULL, " =\r", &context);
+
+		while (parm && val)
+		{
+			int value = atoi(val);
+
+			if (_stricmp(parm, "ARQCALLMAX") == 0)
+				TNC->ARQCALLMAX = value;
+
+			else if (_stricmp(parm, "CALLREADY") == 0)
+				TNC->CALLREADY = value;
+
+			else if (_stricmp(parm, "NEWCHANNEL") == 0)
+				TNC->NEWCHANNEL = value;
+
+			else if (_stricmp(parm, "STARTREADY") == 0)
+				TNC->STARTREADY = value;
+
+		// VERSION ARDOP_WIN_1.9.5.622 ARQCALLMAX=30 CALLREADY=1 NEWCHANNEL=1 STARTREADY=1 WINLINK=1 BURSTCALL=1 BURSTCALLMAX=30 DIGI=1 PATHCHECK=1
+
+			else if (_stricmp(parm, "WINLINK") == 0)
+				TNC->WINLINK = value;
+
+			else if (_stricmp(parm, "BURSTCALL") == 0)
+			{
+				TNC->BURSTCALL = value;
+
+				// Assume supports SNREPORT and SPEEDREPORT
+
+				ARDOPSendCommand(TNC,"SPEEDREPORT TRUE", TRUE);
+				ARDOPSendCommand(TNC,"SNREPORT TRUE", TRUE);
+			}
+			else if (_stricmp(parm, "BURSTCALLMAX")== 0)
+				TNC->BURSTCALLMAX = value;
+
+			if (_stricmp(parm, "DIGI") == 0)
+				TNC->DIGI = value;
+
+			if (_stricmp(parm, "PATHCHECK") == 0)
+				TNC->PATHCHECK = value;
+
+			parm = strtok_s(NULL, " =\r", &context);
+			val = strtok_s(NULL, " =\r", &context);
+		}
+
 	}
 
 	if (_memicmp(Buffer, "PINGACK ", 8) == 0)

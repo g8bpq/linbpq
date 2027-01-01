@@ -126,6 +126,7 @@ struct UserRec HostUser = {"","Host"};
 struct UserRec TriModeUser;
 
 static char AttemptsMsg[] = "Too many attempts - Disconnected\r\n";
+static char TooLongMsg[] = "Too much data in login phase - Disconnected\r\n";
 static char disMsg[] = "Disconnected by SYSOP\r\n";
 
 static char BlankCall[]="         ";
@@ -3669,6 +3670,20 @@ int DataSocket_Read(struct TNCINFO * TNC, struct ConnectionInfo * sockptr, SOCKE
 		return 0;
 	}
 
+	// if more than 256 chars in user or password mode discard - probably hacking attempt
+
+	if (sockptr->LoginState != 2)		// Normal Data
+	{
+		if ((sockptr->InputLen + len) > 256)
+		{
+			send(sock,TooLongMsg, (int)strlen(TooLongMsg),0);
+            Sleep (500);
+            DataSocket_Disconnect (TNC, sockptr);      //' Tidy up
+			sockptr->InputLen=0;
+			return 0;
+		}
+	}
+
 	// If message contains Telnet Commands we should process the data in the buffer first
 	// and not echo the commands!
 
@@ -4659,7 +4674,7 @@ MsgLoop:
 	CRPtr = memchr(MsgPtr, 13, InputLen);
 	
 	if (CRPtr == 0)
-		return 0;							// Waitr for more
+		return 0;							// Wait for more
 	
 	// Got a CR
 
@@ -5015,16 +5030,19 @@ MsgLoop:
 
 			sockptr->InputLen=InputLen;
 
-			// What is left is the Command to connect to the BBS
-
-			if (InputLen > 1)
+			// What is left could be a Command to connect to the BBS or the first input message. Strip any leading LF
+							
+			if (InputLen > 0)
 			{
 				if (*(CRPtr+1) == 10)
 				{
 					CRPtr++;
 					InputLen--;
 				}
-
+			}
+				
+			if (InputLen > 0)
+			{
 				memmove(MsgPtr, CRPtr+1, InputLen);
 
 				if (_memicmp(MsgPtr, "BPQTermTCP", 10) == 0)
@@ -5078,6 +5096,7 @@ MsgLoop:
 
 			return 0;
 		}
+
 		// Bad Password
         
         if (sockptr->Retries++ == 4)
@@ -5102,7 +5121,6 @@ MsgLoop:
 }
 
 extern char * RigWebPage;
-
 
 
 struct RHPParamBlock
@@ -5232,8 +5250,6 @@ int DataSocket_ReadHTTP(struct TNCINFO * TNC, struct ConnectionInfo * sockptr, S
 
 		if (Opcode == 8)
 		{
-			char Msg[256];
-		
 			if (strcmp(sockptr->WebURL, "WEBTERM") == 0)
 			{
 				ProcessWebTermClosed(sockptr);

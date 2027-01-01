@@ -331,6 +331,9 @@ typedef struct _L3MESSAGE
 
 #define MSGHDDRLEN (USHORT)(sizeof(VOID *) + sizeof(UCHAR) + sizeof(USHORT))
 
+#define MAXBUFFERLEN 256 + 72 + MSGHDDRLEN		// 256 data 70 for 10 ax.25 addresses ctl pid
+
+
 typedef struct _MESSAGE
 {
 //	BASIC LINK LEVEL MESSAGE BUFFER LAYOUT

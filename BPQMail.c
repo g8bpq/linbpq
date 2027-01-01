@@ -1173,6 +1173,7 @@
 // 6.0.27.?
 
 //	Add byte counts to FWD QUEUE output (6)
+//	Allow specail characters in Webmail Passwords (
 
 #include "bpqmail.h"
 #include "winstdint.h"

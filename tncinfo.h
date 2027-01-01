@@ -882,6 +882,22 @@ typedef struct TNCINFO
 	size_t VARACSize;				// malloc'ed size
 	int TNCDebug;					// Extra debug output flag
 
+	// ARDOP Burst Mode Flags
+
+	char * Version;
+	uint8_t ARQCALLMAX;
+	uint8_t CALLREADY;	
+	uint8_t NEWCHANNEL;
+	uint8_t STARTREADY;
+	uint8_t WINLINK;
+	uint8_t BURSTCALL;
+	uint8_t BURSTCALLMAX;
+	uint8_t DIGI;
+	uint8_t PATHCHECK;
+	char * TXSpeedinfo;
+	char * RXSpeedinfo;
+
+
 } *PTNCINFO;
 
 VOID * zalloc(int len);

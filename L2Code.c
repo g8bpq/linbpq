@@ -2768,9 +2768,16 @@ VOID PROC_I_FRAME(struct _LINKTABLE * LINK, struct PORTCONTROL * PORT, MESSAGE *
 	while (((*EOA & 1) == 0) && n--)
 	{
 		Length -= 7;
+
+		if (Length < 1)					// Mmst have PID
+		{
+			ReleaseBuffer(Buffer);
+			return;
+		}
 		Info += 7;
 		EOA += 7;
 	}
+
 
 	PID = EOA[2];
 
@@ -2781,6 +2788,12 @@ VOID PROC_I_FRAME(struct _LINKTABLE * LINK, struct PORTCONTROL * PORT, MESSAGE *
 		// Intermediate fragment of compressed. Save
 
 		// Length and Info include  pid 
+ 
+		if (!LINK->AllowCompress)
+		{
+			ReleaseBuffer(Buffer);
+			return;
+		}
 
 		Length--;
 		Info++;
@@ -2789,9 +2802,12 @@ VOID PROC_I_FRAME(struct _LINKTABLE * LINK, struct PORTCONTROL * PORT, MESSAGE *
 			LINK->unCompress = malloc(8192);
 		
 		// Save data
-			
-		memcpy(&LINK->unCompress[LINK->unCompressLen], Info, Length);
-		LINK->unCompressLen += Length;
+
+		if (Length >= 0 && (Length < (8192 - LINK->unCompressLen)))
+		{			
+			memcpy(&LINK->unCompress[LINK->unCompressLen], Info, Length);
+			LINK->unCompressLen += Length;
+		}
 
 		ReleaseBuffer(Buffer);
 
@@ -2811,6 +2827,11 @@ VOID PROC_I_FRAME(struct _LINKTABLE * LINK, struct PORTCONTROL * PORT, MESSAGE *
 			int sendLen;
 			char * sendptr = exBuffer;
 
+			if (!LINK->AllowCompress)
+			{
+				ReleaseBuffer(Buffer);
+				return;
+			}
 			Length--;
 			Info++;
 		
@@ -2818,8 +2839,12 @@ VOID PROC_I_FRAME(struct _LINKTABLE * LINK, struct PORTCONTROL * PORT, MESSAGE *
 
 			if (LINK->unCompressLen)
 			{
-				memcpy(&LINK->unCompress[LINK->unCompressLen], Info, Length);
-				LINK->unCompressLen += Length;
+				if (Length >= 0 && (Length < (8192 - LINK->unCompressLen)))
+				{
+					memcpy(&LINK->unCompress[LINK->unCompressLen], Info, Length);
+					LINK->unCompressLen += Length;
+				}
+
 				Len = doinflate(LINK->unCompress, exBuffer, LINK->unCompressLen, 8192, &outLen);
 				LINK->ReceivedAfterExpansion += outLen - 1;
 
